@@ -1,5 +1,5 @@
 // Goals PWA service worker: offline shell + push notifications
-var CACHE = "goals-shell-v1";
+var CACHE = "goals-shell-v2";
 var SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./seed.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./badge-96.png"];
 var CDN = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js";
 

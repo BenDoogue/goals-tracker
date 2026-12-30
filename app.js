@@ -12,7 +12,14 @@
   const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const CACHE_KEY = "goals-cache-v1";
 
-  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      storage: window.localStorage,
+      detectSessionInUrl: true,
+    },
+  });
   const root = document.getElementById("app");
 
   const state = {
@@ -195,22 +202,73 @@
     root.innerHTML = '<div class="login">' +
       '<img class="logo" src="./icon-192.png" alt="" />' +
       "<h1>Goals</h1>" +
-      '<p class="muted">Your weekly targets and goals. Sign in with a magic link sent to your email.</p>' +
+      '<p class="muted">Your weekly targets and goals. Sign in with your email and password.</p>' +
       '<form id="login-form" class="card">' +
-      '<label class="field">Email<input type="email" id="login-email" autocomplete="email" inputmode="email" value="b.d.doogue@gmail.com" required /></label>' +
-      '<button class="btn primary" type="submit" style="width:100%">Send magic link</button>' +
-      (msg ? '<p class="small" id="login-msg" style="margin-bottom:0">' + esc(msg) + "</p>" : '<p class="small muted" id="login-msg" style="margin-bottom:0">Open the link from this phone to stay signed in here.</p>') +
+      '<label class="field">Email<input type="email" name="email" id="login-email" autocomplete="username" inputmode="email" autocapitalize="none" value="b.d.doogue@gmail.com" required /></label>' +
+      '<label class="field">Password<input type="password" name="password" id="login-password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required /></label>' +
+      '<label class="small muted" style="display:flex;align-items:center;gap:8px;margin:0 0 14px"><input type="checkbox" id="login-show" /> Show password</label>' +
+      '<button class="btn primary" type="submit" id="login-signin" style="width:100%">Sign in</button>' +
+      '<button class="btn" type="button" id="login-create" style="width:100%;margin-top:10px">Create account</button>' +
+      '<p class="' + (msg ? "small" : "small muted") + '" id="login-msg" role="status" style="margin-bottom:0">' + esc(msg || "First time here? Choose a password of at least 8 characters and tap Create account.") + "</p>" +
       "</form></div>";
-    document.getElementById("login-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const email = document.getElementById("login-email").value.trim();
-      const btn = e.target.querySelector("button");
-      btn.disabled = true; btn.textContent = "Sending…";
-      const redirect = location.origin + location.pathname;
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
-      btn.disabled = false; btn.textContent = "Send magic link";
-      document.getElementById("login-msg").textContent = error ? "Could not send: " + error.message : "Check your inbox for the sign-in link.";
+
+    const form = document.getElementById("login-form");
+    const signIn = document.getElementById("login-signin");
+    const create = document.getElementById("login-create");
+    const passwordInput = document.getElementById("login-password");
+    const message = document.getElementById("login-msg");
+    let busy = false;
+    document.getElementById("login-show").addEventListener("change", (e) => {
+      passwordInput.type = e.target.checked ? "text" : "password";
     });
+
+    async function submit(isNew) {
+      if (busy || !form.reportValidity()) return;
+      const email = document.getElementById("login-email").value.trim().toLowerCase();
+      const password = passwordInput.value;
+      if (isNew && password.length < 8) {
+        message.className = "small";
+        message.textContent = "Use a password with at least 8 characters.";
+        return;
+      }
+      busy = true;
+      signIn.disabled = true; create.disabled = true;
+      const button = isNew ? create : signIn;
+      const original = button.textContent;
+      button.textContent = isNew ? "Creating account…" : "Signing in…";
+      let problem = "";
+      try {
+        if (isNew) {
+          const res = await fetch(SUPABASE_URL + "/functions/v1/goals-signup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY },
+            body: JSON.stringify({ email, password }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) problem = data.error || "Could not create the account. Please try again.";
+        }
+        if (!problem) {
+          const { data, error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) {
+            if (isNew) problem = "Account created. Please sign in with your password.";
+            else if (error.code === "invalid_credentials" || /invalid login credentials/i.test(error.message)) problem = "Incorrect email or password.";
+            else problem = "Could not sign in: " + error.message;
+          } else if (data && data.session) {
+            passwordInput.value = "";
+            if (!state.session) await onSession(data.session);
+          }
+        }
+      } catch (e) {
+        problem = "Could not connect. Check your internet connection and try again.";
+      }
+      busy = false;
+      signIn.disabled = false; create.disabled = false;
+      button.textContent = original;
+      if (problem) { message.className = "small"; message.textContent = problem; }
+    }
+
+    form.addEventListener("submit", (e) => { e.preventDefault(); submit(false); });
+    create.addEventListener("click", () => submit(true));
   }
 
   // ----- week -----

@@ -11,13 +11,14 @@ A mobile-first goals checklist PWA for Ben. Weekly targets you tick off, a dashb
 - **Goals**: overall goal, habits, year and month goals. Add, edit, delete, change level, area and status.
 - **Settings**: reminder days/times and time zone (defaults Thursday and Sunday 7 pm Pacific/Auckland), enable notifications, send a test notification, edit weekly targets, sign out.
 - Installable on Android (manifest, icons, service worker with an offline app shell).
-- Sign-in by email magic link. A database trigger only allows b.d.doogue@gmail.com to create an account. On first sign-in the default goals are added.
+- Sign-in with email and password. The first time, choose a password and tap **Create account**; no confirmation email is needed. The `goals-signup` Edge Function creates a confirmed account, and a database trigger only allows b.d.doogue@gmail.com to create an account. Sessions persist in local storage. On first sign-in the default goals are added.
 
 ## Files
 
 - `index.html`, `styles.css`, `app.js`, `seed.js`: the app (plain HTML/JS, supabase-js from jsDelivr).
 - `sw.js`, `manifest.webmanifest`, icons: PWA shell and push handling.
 - `supabase/schema.sql`: tables, RLS policies, sign-up restriction and the hourly reminder cron job.
+- `supabase/functions/goals-signup/index.ts`: Edge Function that creates the owner's password account without an email confirmation.
 - `supabase/functions/goals-reminders/index.ts`: Edge Function that sends Web Push reminders.
 - `tools/make_icons.py`: regenerates the icons.
 
